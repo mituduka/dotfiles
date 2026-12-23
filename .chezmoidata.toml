@@ -16,6 +16,7 @@
 claudeCode = false
 codexCli = false
 copilotCli = false
+openCode = false
 nodejs = false
 rust = false
 zshFunctions = true

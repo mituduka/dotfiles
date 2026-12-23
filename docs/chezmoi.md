@@ -91,7 +91,7 @@ eval "$(/opt/homebrew/bin/brew shellenv)"
 | `.chezmoi.homeDir` | ホームディレクトリの絶対パス |
 | `.headless` | 初回プロンプトで決めたヘッドレス判定 |
 | `.name` / `.email` | 初回プロンプトで入力した git の設定 |
-| `.claudeCode` / `.codexCli` / `.copilotCli` | AI エージェントを入れるかどうか |
+| `.claudeCode` / `.codexCli` / `.copilotCli` / `.openCode` | AI エージェントを入れるかどうか |
 | `.nodejs` | Node.js を入れるかどうか |
 | `.rust` | Rust を入れるかどうか |
 | `.zshFunctions` | 自作の zsh 関数を入れるかどうか |
@@ -154,7 +154,7 @@ something = false
 
 既定値は `.chezmoidata.toml` に置いてある。`chezmoi.toml` の `[data]` のほうが優先されるので、ここの値が効くのは「まだ答えていないマシン」だけである。この既定値が無いと、任意項目を増やすたびに、まだ `chezmoi init` をやり直していないマシンで `apply` が落ちる。
 
-いま任意になっているのは AI エージェント 3 つ、Node.js、Rust、自作の zsh 関数の 6 つである。それぞれ何をしているかは README の[任意で入るもの](../README.md#任意で入るもの)を見てほしい。
+いま任意になっているのは AI エージェント 4 つ、Node.js、Rust、自作の zsh 関数の 7 つである。それぞれ何をしているかは README の[任意で入るもの](../README.md#任意で入るもの)を見てほしい。
 
 ### 後片付けは自動では行われない
 
@@ -166,7 +166,7 @@ something = false
 | `rust` | `~/.local/share/rustup` (ツールチェインを含むので 1 GB 前後)、`~/.local/share/cargo`、`build-essential` / `base-devel` (Linux)。`rustup self uninstall` では消えない ([commands.md](commands.md#rust-rustup)) |
 | `zshFunctions` | `~/.config/zsh/functions/` |
 | `headless` を yes にした | `~/.config/ghostty/config`、`~/Library/Fonts/HackGenConsoleNF` (Linux は `~/.local/share/fonts/HackGenConsoleNF`) |
-| AI エージェント | `~/.local/bin/{claude,codex,copilot}` とその配下のデータ |
+| AI エージェント | `~/.local/bin/{claude,codex,copilot}`、`~/.opencode/bin/opencode` と各ツールのデータ |
 
 要らなければ手で消す。`chezmoi forget` はソースの管理から外すだけで、ホーム側のファイルには触らない。
 

@@ -30,9 +30,39 @@
      SSH 越しだと GUI マシンでも DISPLAY が空になるため、既定値を示したうえで確認する。
      macOS では聞かずに GUI 扱いで固定する。
 */ -}}
+{{- /* --promptBool で指定した質問だけを対話表示の対象から外す。 */ -}}
+{{- $interactive := not .chezmoi.flags.noTTY -}}
+{{- $forcePrompt := false -}}
+{{- $provided := dict -}}
+{{- $nextBool := false -}}
+{{- range .chezmoi.args -}}
+{{-   if or $nextBool (hasPrefix "--promptBool=" .) -}}
+{{-     range splitList "," (trimPrefix "--promptBool=" .) -}}
+{{-       $_ := set $provided (first (splitList "=" (trimAll "\"" .))) true -}}
+{{-     end -}}
+{{-   else if regexMatch "^--promptDefaults(=(true|1|t))?$" . -}}
+{{-     $interactive = false -}}
+{{-   else if regexMatch "^--prompt(=(true|1|t))?$" . -}}
+{{-     $forcePrompt = true -}}
+{{-   end -}}
+{{-   $nextBool = eq . "--promptBool" -}}
+{{- end -}}
+{{- if $interactive -}}
+{{-   $interactive = eq (output "sh" "-c" "if ( : </dev/tty ) 2>/dev/null; then printf yes; fi") "yes" -}}
+{{- end -}}
+{{- $hint := "y / n は押すだけで確定します。既定値を選ぶときだけ Enter を押してください。" -}}
+{{- $asked := false -}}
 {{- $headless := $headlessDefault -}}
 {{- if ne .chezmoi.os "darwin" -}}
-{{-   $headless = promptBoolOnce . "headless" "ヘッドレス環境ですか (フォントとターミナル設定を入れない)" $headlessDefault -}}
+{{-   $headlessQuestion := "ヘッドレス環境ですか (フォントとターミナル設定を入れない)" -}}
+{{-   if and $interactive (not (hasKey $provided $headlessQuestion)) (or $forcePrompt (not (hasKey . "headless"))) -}}
+{{-     output "sh" "-c" "echo \"$1\" >&2" "sh" $hint -}}
+{{-     $asked = true -}}
+{{-   end -}}
+{{-   $headless = promptBoolOnce . "headless" $headlessQuestion $headlessDefault -}}
+{{-   if $asked -}}
+{{-     output "sh" "-c" "echo \"  ヘッドレス環境  $1\" >&2" "sh" (ternary "Yes" "No" $headless) -}}
+{{-   end -}}
 {{- end -}}
 
 {{- /*
@@ -60,20 +90,42 @@
      答えていないマシン (項目を増やす前から使っているマシン) では、
      .chezmoidata.toml の既定値が使われるので apply が壊れることはない。
 */ -}}
-{{- $claudeCode := promptBoolOnce . "claudeCode" "Claude Code を入れますか" false -}}
-{{- $codexCli := promptBoolOnce . "codexCli" "Codex CLI を入れますか" false -}}
-{{- $copilotCli := promptBoolOnce . "copilotCli" "GitHub Copilot CLI を入れますか" false -}}
-{{- $nodejs := promptBoolOnce . "nodejs" "Node.js を入れますか (fnm でバージョンを管理する)" false -}}
-{{- $rust := promptBoolOnce . "rust" "Rust を入れますか (rustup でツールチェインを管理する)" false -}}
-{{- $zshFunctions := promptBoolOnce . "zshFunctions" "自作の zsh 関数を入れますか (yazi 連携の y など)" true -}}
+{{- $options := list
+    (dict "key" "claudeCode" "label" "Claude Code" "question" "Claude Code を入れますか" "default" false)
+    (dict "key" "codexCli" "label" "Codex CLI" "question" "Codex CLI を入れますか" "default" false)
+    (dict "key" "copilotCli" "label" "GitHub Copilot CLI" "question" "GitHub Copilot CLI を入れますか" "default" false)
+    (dict "key" "openCode" "label" "OpenCode" "question" "OpenCode を入れますか" "default" false)
+    (dict "key" "nodejs" "label" "Node.js" "question" "Node.js を入れますか (fnm でバージョンを管理する)" "default" false)
+    (dict "key" "rust" "label" "Rust" "question" "Rust を入れますか (rustup でツールチェインを管理する)" "default" false)
+    (dict "key" "zshFunctions" "label" "自作の zsh 関数" "question" "自作の zsh 関数を入れますか (yazi 連携の y など)" "default" true)
+-}}
+{{- $answers := dict -}}
+{{- $summary := printf "セットアップ内容\n  ヘッドレス環境  %s" (ternary "Yes" "No" $headless) -}}
+{{- range $options -}}
+{{-   $ask := and $interactive (not (hasKey $provided .question)) (or $forcePrompt (not (hasKey $ .key))) -}}
+{{-   if and $ask (not $asked) -}}
+{{-     output "sh" "-c" "echo \"$1\" >&2" "sh" $hint -}}
+{{-   end -}}
+{{-   $enabled := promptBoolOnce $ .key .question .default -}}
+{{-   $_ := set $answers .key $enabled -}}
+{{-   $line := printf "  %s  %s" .label (ternary "Yes" "No" $enabled) -}}
+{{-   $summary = printf "%s\n%s" $summary $line -}}
+{{-   if $ask -}}
+{{-     $asked = true -}}
+{{-     output "sh" "-c" "echo \"$1\" >&2" "sh" $line -}}
+{{-   end -}}
+{{- end -}}
+{{- if $asked -}}
+{{-   output "sh" "-c" "echo \"$1\" >&2" "sh" (printf "\n%s" $summary) -}}
+{{-   if not (promptBool "この内容でセットアップしますか" true) -}}
+{{-     fail "設定の保存を中止しました。選び直すには chezmoi init --prompt を実行してください。" -}}
+{{-   end -}}
+{{- end }}
 
 [data]
     headless = {{ $headless }}
     name = {{ $name | quote }}
     email = {{ $email | quote }}
-    claudeCode = {{ $claudeCode }}
-    codexCli = {{ $codexCli }}
-    copilotCli = {{ $copilotCli }}
-    nodejs = {{ $nodejs }}
-    rust = {{ $rust }}
-    zshFunctions = {{ $zshFunctions }}
+{{- range $options }}
+    {{ .key }} = {{ get $answers .key }}
+{{- end }}

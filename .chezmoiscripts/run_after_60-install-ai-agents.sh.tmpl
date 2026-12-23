@@ -1,15 +1,15 @@
-{{- if or .claudeCode .codexCli .copilotCli -}}
+{{- if or .claudeCode .codexCli .copilotCli .openCode -}}
 #!/bin/sh
 #
 # AI コーディングエージェントの導入 (任意)。
 #
-# 3 つとも提供元の公式インストールスクリプトを使う。パッケージマネージャ
+# 各ツールの提供元の公式インストールスクリプトを使う。パッケージマネージャ
 # (brew cask / apt / winget) にも同じものはあるが、こちらを選んだ理由は
 # docs/design.md#ai-エージェントの入れ方 に書いた。要点は 3 つ。
 #
 #   - 3 OS で手順が同一になる。brew cask は macOS だけ、apt / pacman には
 #     Codex と Copilot の収録が無い
-#   - sudo が要らない。3 つとも ~/.local/bin に入る
+#   - sudo が要らない。OpenCode は ~/.opencode/bin、ほかは ~/.local/bin に入る
 #   - 自分で自分を更新する。パッケージマネージャ経由だと apply の
 #     タイミングでしか上がらない
 #
@@ -25,7 +25,7 @@
 # 代償として、run_ のスクリプトは中身が変わっていなくても chezmoi status と
 # chezmoi diff に毎回現れる (docs/chezmoi.md の「スクリプト」を参照)。
 #
-# 到達済みのときは command -v を 3 回呼ぶだけで終わる。
+# 到達済みのときは command -v で確認するだけで終わる。
 
 set -eu
 
@@ -55,14 +55,14 @@ mkdir -p "$HOME/.local/bin"
 PATH="$HOME/.local/bin:$PATH"
 export PATH
 
-{{ if or .claudeCode .copilotCli -}}
-# Claude Code と Copilot のインストーラは bash で書かれている (Codex は sh)。
+{{ if or .claudeCode .copilotCli .openCode -}}
+# Claude Code、Copilot、OpenCode のインストーラは bash で書かれている (Codex は sh)。
 # macOS の /bin/bash (3.2) でも動くので、あるかどうかだけ見る。
 # 無いときも exit はしない。bash を要るものだけを飛ばし、Codex は入れる。
 HAVE_BASH=1
 if ! command -v bash >/dev/null 2>&1; then
     # あとから「入っていない」と気づいたときに理由へたどり着けるよう名指しする。
-    warn 'bash が見つかりません。次のものを飛ばします:{{ if .claudeCode }} claude{{ end }}{{ if .copilotCli }} copilot{{ end }}'
+    warn 'bash が見つかりません。次のものを飛ばします:{{ if .claudeCode }} claude{{ end }}{{ if .copilotCli }} copilot{{ end }}{{ if .openCode }} opencode{{ end }}'
     HAVE_BASH=0
 fi
 
@@ -70,7 +70,7 @@ fi
 # ---------------------------------------------------------------------------
 # 導入して、入ったことを確かめる
 #
-# install_agent <コマンド名> <実行するインストーラ>
+# install_agent <コマンド名> <実行するインストーラ> [導入先]
 #
 # 終わったあとに実体を見にいくのを省いてはいけない。`curl ... | bash` の
 # 終了コードはパイプラインの最後、つまり bash のものであって curl のもので
@@ -79,7 +79,7 @@ fi
 # POSIX sh に pipefail は無いので set -e も拾えない。確かめずに進むと、
 # 何も入っていないのに「導入しました。認証してください」と表示することになる。
 #
-# 置き場はどれも ~/.local/bin である。command -v ではなく実体を見ているのは、
+# command -v ではなく実体を見ているのは、
 # 「どこかに入った」ではなく「想定した置き場に入った」ところまで確かめたい
 # からである。インストーラが別の場所を選んだ場合も失敗として扱える。
 #
@@ -89,9 +89,9 @@ NEED_AUTH=''
 
 install_agent() {
     _name="$1"
-    shift
+    _bin_dir="${3:-$HOME/.local/bin}"
     log "$_name を導入します"
-    if "$@" && [ -x "$HOME/.local/bin/$_name" ]; then
+    if "$2" && [ -x "$_bin_dir/$_name" ]; then
         NEED_AUTH="$NEED_AUTH $_name"
     else
         warn "$_name の導入に失敗しました。次の chezmoi apply で再試行します。"
@@ -137,6 +137,14 @@ if ! command -v copilot >/dev/null 2>&1 && [ "$HAVE_BASH" -eq 1 ]; then
 fi
 {{ end }}
 # ---------------------------------------------------------------------------
+{{ if .openCode }}
+# PATH は .zshenv で管理する。初回 apply ではまだ反映されていないことがある。
+opencode_install() { curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path; }
+if ! command -v opencode >/dev/null 2>&1 && [ ! -x "$HOME/.opencode/bin/opencode" ] && [ "$HAVE_BASH" -eq 1 ]; then
+    install_agent opencode opencode_install "$HOME/.opencode/bin"
+fi
+{{ end }}
+# ---------------------------------------------------------------------------
 # 認証は対話でしかできないので、ここではやらない。何が残っているかだけ伝える。
 # ---------------------------------------------------------------------------
 if [ -n "$NEED_AUTH" ]; then
@@ -146,6 +154,7 @@ if [ -n "$NEED_AUTH" ]; then
             claude)  log '  claude            起動するとブラウザが開きます' ;;
             codex)   log '  codex login       ChatGPT のアカウントか API キー' ;;
             copilot) log '  copilot           起動して /login と打ちます' ;;
+            opencode) log '  opencode          起動してプロバイダーを設定します' ;;
         esac
     done
     log 'いずれも新しいシェルを開いてから実行してください。'

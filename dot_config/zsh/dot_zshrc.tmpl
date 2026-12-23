@@ -316,7 +316,10 @@ fi
 # /opt/homebrew/bin を PATH の先頭に置き直すので、先に書くと brew で node を
 # 入れているマシンでそちらが先に見つかる。
 # ===============================================
-if command -v fnm >/dev/null 2>&1; then
+# サンドボックスで実行時ディレクトリが読み取り専用なら、
+# .zshenv で PATH に入れた既定版の Node.js を使う。
+if command -v fnm >/dev/null 2>&1 &&
+   [[ -z ${XDG_RUNTIME_DIR:-} || -w $XDG_RUNTIME_DIR ]]; then
   eval "$(fnm env --shell zsh --use-on-cd)"
 fi
 
@@ -362,6 +365,6 @@ bindkey '\e[1;3C' forward-word
 # テーマは Gruvbox Rainbow preset。Nerd Font が必要なので、
 # 記号が □ になる場合はターミナルのフォント設定を確認すること。
 # ===============================================
-if command -v starship >/dev/null 2>&1; then
+if [[ -t 2 && -n ${TERM:-} && $TERM != dumb ]] && command -v starship >/dev/null 2>&1; then
   eval "$(starship init zsh)"
 fi

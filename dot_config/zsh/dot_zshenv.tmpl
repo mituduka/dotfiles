@@ -87,6 +87,7 @@ _dotfiles_set_path() {
     typeset -gU path PATH
     path=(
         "${HOME}/.local/bin"
+        "${HOME}/.opencode/bin"
 {{ if .nodejs }}        "${FNM_DIR}/aliases/default/bin"
 {{ end }}{{ if .rust }}        "${CARGO_HOME}/bin"
 {{ end }}        "${XDG_DATA_HOME}/dotfiles/go/current/bin"

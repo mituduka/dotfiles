@@ -138,6 +138,8 @@ fi
 PACKAGES='
 bat:bat:bat
 bottom:bottom:bottom
+{{ if .codexCli }}bwrap:bubblewrap:bubblewrap
+{{ end -}}
 curl:curl:curl
 direnv:direnv:direnv
 dust:du-dust:dust

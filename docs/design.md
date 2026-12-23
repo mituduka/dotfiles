@@ -152,6 +152,8 @@ apt に `git-delta` が無い環境では、`~/.config/git/config` に pager の
 
 ## AI エージェントの入れ方
 
+OpenCode は公式インストーラに `--no-modify-path` を渡し、`~/.opencode/bin` は `.zshenv` で PATH に加える。
+
 Claude Code、Codex CLI、GitHub Copilot CLI の 3 つは、どれも提供元の公式インストールスクリプトで入れている。3 つとも npm パッケージと Homebrew の cask があり、Claude Code には署名付きの apt / dnf / apk リポジトリまであるので、このリポジトリのふだんの方針 (パッケージマネージャを優先し、無いものだけ GitHub Releases で補う) からは外れる。外した理由は 4 つある。
 
 第一に、3 OS で手順が同一になる。cask は macOS だけで、apt にも pacman にも Codex と Copilot の収録は無い。Claude Code の apt リポジトリを使う道はあるが、鍵の登録と `sudo` が要るうえ、Arch では結局その手が使えない。公式スクリプトなら 3 OS で同じ 1 行になる。`.zshrc` の `source` 先を 3 OS で揃えているのと同じ理由である。
