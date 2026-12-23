@@ -368,3 +368,8 @@ bindkey '\e[1;3C' forward-word
 if [[ -t 2 && -n ${TERM:-} && $TERM != dumb ]] && command -v starship >/dev/null 2>&1; then
   eval "$(starship init zsh)"
 fi
+
+# 共通設定の後に、このマシン固有の対話シェル設定を読み込む。
+if [[ -f "$ZDOTDIR/.zshrc.local" && -r "$ZDOTDIR/.zshrc.local" ]]; then
+  source "$ZDOTDIR/.zshrc.local"
+fi

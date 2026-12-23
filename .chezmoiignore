@@ -10,6 +10,10 @@ LICENSE
 docs
 scripts
 
+{{/* マシン固有の zsh 設定 */ -}}
+.config/zsh/.zshenv.local
+.config/zsh/.zshrc.local
+
 {{ if .headless -}}
 {{/* ヘッドレス環境ではターミナルエミュレータの設定を置かない。
      フォントは .chezmoiexternal.toml.tmpl 側でも条件分岐している。 */ -}}

@@ -126,3 +126,8 @@ fi
 # 順に見るので、EDITOR を export してあれば勝手に拾う。わざわざ GIT_EDITOR を
 # 置くと最優先になってしまい、あとから git config --global core.editor を
 # 設定しても効かなくなる。
+
+# マシン固有の環境変数は、共通設定の後に非対話シェルでも読み込む。
+if [[ -f "$ZDOTDIR/.zshenv.local" && -r "$ZDOTDIR/.zshenv.local" ]]; then
+    source "$ZDOTDIR/.zshenv.local"
+fi

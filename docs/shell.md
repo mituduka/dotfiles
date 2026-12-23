@@ -1,212 +1,100 @@
-# シェルの使い方
+# zsh の使い方
 
-zsh 本体とプラグインの使い方をまとめる。個々のコマンドについては [commands.md](commands.md) を見てほしい。
+[ローカル設定](#マシン固有の設定) · [起動順](#起動時に読むファイル) · [略語](#略語と移動) · [キー操作](#入力補助と履歴) · [自作の関数](#自作の関数)
 
-- [略語 (zsh-abbr)](#略語-zsh-abbr)
-- [入力補助](#入力補助)
-- [ディレクトリ移動 (zoxide)](#ディレクトリ移動-zoxide)
-- [絞り込み (fzf)](#絞り込み-fzf)
-- [履歴](#履歴)
-- [設定ファイルの構成](#設定ファイルの構成)
-- [自作の関数](#自作の関数)
+## マシン固有の設定
 
-## 略語 (zsh-abbr)
+`~/.config/zsh/` に必要なファイルだけを作る。共通設定の末尾で読み込むため、マシンごとに値を上書きできる。どちらも chezmoi の管理対象外で、別のマシンには配布されない。
 
-alias と違って、入力した時点で実際のコマンドに展開される。`ll` と打って Space か Enter を押すと、その場で `ls -l` に変わる。履歴にも展開後が残るので、後から `history` を見たときに何を実行したのかが分かる。
+### コマンドやスクリプトでも使う設定
 
-| 略語 | 展開後 |
+`~/.config/zsh/.zshenv.local` に環境変数や PATH を書く。起動のたびに実行するので、画面出力や入力待ちを伴う処理は避ける。
+
+```zsh
+export PROJECT_ROOT="$HOME/src"
+if [[ -d "$HOME/.example/bin" ]]; then
+    path=("$HOME/.example/bin" $path)
+fi
+```
+
+`export` した値は zsh から起動したプロセスにも渡る。特定のプロジェクトだけで使う値には [direnv](commands.md#direnv) が使える。cron や systemd がプログラムを直接起動する場合は、実行元で環境変数を設定する。
+
+### 端末を操作するときだけ使う設定
+
+`~/.config/zsh/.zshrc.local` にエイリアス、補完、ツールの初期化処理を書く。
+
+```zsh
+alias work='cd ~/src'
+if command -v sometool >/dev/null 2>&1; then
+    eval "$(sometool init zsh)"
+fi
+```
+
+`sometool` は利用するツールの初期化コマンドに置き換える。上の例を保存したら、新しい zsh で確認する。
+
+```sh
+zsh -c 'print -r -- "$PROJECT_ROOT"'
+zsh -ic 'alias work'
+```
+
+インストーラが共通設定に直接追記した場合は、[追記された行を移す手順](chezmoi.md#インストーラに設定を書き換えられたとき) を参照する。
+
+## 起動時に読むファイル
+
+`~/.zshenv` が `ZDOTDIR` を `~/.config/zsh` に設定し、その中の `.zshenv` を読み込む。以降のファイルも同じディレクトリにある。
+
+| 起動例 | `.zshenv` | `.zprofile` | `.zshrc` |
+| --- | --- | --- | --- |
+| `zsh -c 'pwd'` | 読む | — | — |
+| `zsh -lc 'pwd'` | 読む | 読む | — |
+| `zsh -ic 'pwd'` | 読む | — | 読む |
+| 対話ログイン（SSH など） | 読む | 読む | 読む |
+
+`.zprofile` はログイン時に PATH の順序を整える。`.zshrc` は補完やプラグインを初期化する。ホーム直下の `~/.zshrc` は、そこに書き込むツールのために用意したリンクである。
+
+## 略語と移動
+
+略語の後で Space を押すと、展開後のコマンドを編集できる。`eza` があれば `ls` はアイコン、Git 状態、ファイル種別を表示する。元の `ls` は `command ls` で呼べる。
+
+| 入力 | 動作 |
 | --- | --- |
-| `ll` | `ls -l` |
-| `la` | `ls -l -A` |
-| `lt` | `ls --tree` |
-| `l` | `clear && ls` |
-| `gcd` | `cd "$(ghq list -p \| fzf)"` |
+| `ll` / `la` | 詳細表示 / 隠しファイルも含めて詳細表示 |
+| `lt` / `l` | ツリー表示 / 画面を消して一覧表示 |
+| `gcd` | ghq のリポジトリを fzf で選んで移動 |
+| `z dotfiles` | zoxide の移動履歴から候補を選んで移動 |
+| `zi` | 移動履歴を対話的に検索 |
 
-`gcd` は ghq で管理しているリポジトリを fzf で選んで移動する。
+共有する略語は `chezmoi edit ~/.config/zsh-abbr/user-abbreviations` で追加する。例は `abbr gs="git status"`。同じパスを `chezmoi apply` に渡し、新しい端末を開く。
 
-```sh
-abbr list            # 一覧
-abbr expand ll       # 展開結果を確認するだけ
-```
-
-### 略語を追加する
-
-`abbr add` で直接足してはいけない。書き込み先の `~/.config/zsh-abbr/user-abbreviations` は chezmoi が管理しているので、次に `chezmoi apply` したときに消えてしまう。ソース側を編集する。
-
-```sh
-chezmoi edit ~/.config/zsh-abbr/user-abbreviations
-chezmoi apply
-exec zsh
-```
-
-その場で試したいときは `abbr add` を使ってもよい。ただし、消えてしまう前にソースへ取り込んでおく。
-
-```sh
-abbr add gs="git status"
-chezmoi add ~/.config/zsh-abbr/user-abbreviations
-```
-
-## 入力補助
-
-### zsh-autosuggestions
-
-履歴から続きを薄いグレーで提案する。
+## 入力補助と履歴
 
 | キー | 動作 |
 | --- | --- |
-| `→` または `Ctrl-E` | 提案を全部受け入れる |
-| `Alt-F` | 提案を 1 単語だけ受け入れる |
+| Tab | 補完候補を表示・選択 |
+| → / Ctrl-E | 行末で履歴からの提案を受け入れる |
+| Alt-F | 次の単語まで進む |
+| Ctrl-R | fzf で履歴を検索 |
+| Ctrl-T | 選んだファイルのパスを挿入 |
+| Alt-C | 選んだディレクトリに移動 |
+| Esc / Ctrl-C | fzf を中止 |
 
-### zsh-syntax-highlighting
-
-入力中のコマンドを色分けする。緑なら実在するコマンドで、赤なら存在しない。Enter を押す前に打ち間違いに気づけるし、引用符の閉じ忘れも色で分かる。
-
-### 補完
-
-`Tab` で補完し、もう一度 `Tab` を押すと、候補の中をカーソルキーで選べる (`menu select`)。候補は詰めて表示し、50 件を超えるときだけ表示するかどうかを聞く。
-
-補完のキャッシュは `~/.cache/zsh/zcompdump` に置いている。起動を速くするためにキャッシュの鮮度チェックを省いているので、新しく入れたコマンドの補完は、キャッシュを消すまで出てこない。
-
-```sh
-rm ~/.cache/zsh/zcompdump && exec zsh
-```
-
-## ディレクトリ移動 (zoxide)
-
-一度でも `cd` した場所を覚えていて、使った回数と最後に使った時刻から行き先を推測する。
-
-```sh
-z dotfiles       # 部分一致で最も「よく使う」ディレクトリへ飛ぶ
-z src github     # 複数の語で絞り込む
-z -              # 直前のディレクトリへ戻る
-zi               # 候補を fzf で選ぶ
-```
-
-覚えた内容が邪魔になったら、一覧を見て消す。
-
-```sh
-zoxide query -l              # 記憶しているパスの一覧
-zoxide remove /path/to/dir   # 特定のパスを忘れさせる
-```
-
-`cd` もこれまでどおり使える。zoxide は `cd` を置き換えるものではない。
-
-## 絞り込み (fzf)
-
-### シェルのキーバインド
-
-| キー | 動作 |
-| --- | --- |
-| `Ctrl-R` | 履歴を絞り込んで実行 |
-| `Ctrl-T` | カレント以下のファイルを選んでコマンドラインに挿入 |
-| `Alt-C` | カレント以下のディレクトリを選んで `cd` |
-
-ファイルを探すときは `fd` を使うように設定してあるので、`.gitignore` に書いたものは候補に出てこない。隠しファイルのほうは候補に含まれる。
-
-macOS で `Alt-C` が効かないときは、ターミナルの Option キーの設定を確認する。Ghostty には `macos-option-as-alt = true` を設定してある。
-
-### 絞り込み画面の中での操作
-
-| キー | 動作 |
-| --- | --- |
-| `Ctrl-J` / `Ctrl-K` | 候補を上下に移動 |
-| `Enter` | 決定 |
-| `Tab` | 複数選択 (対応しているコマンドのみ) |
-| `Esc` / `Ctrl-C` | 中止 |
-
-### 補完トリガー
-
-`**` と打ってから `Tab` を押すと、fzf が起動する。
-
-```sh
-vim **<Tab>          # ファイルを選ぶ
-cd **<Tab>           # ディレクトリを選ぶ
-kill -9 **<Tab>      # プロセスを選ぶ
-ssh **<Tab>          # 既知のホストから選ぶ
-```
-
-## 履歴
-
-旧構成から移る場合、`~/.config/zsh/.zsh_history` があれば `~/.local/state/zsh/history` へ複製される (移送先がまだ無いときだけ)。元のファイルは残るので、確認したうえで消す。
-
-| 項目 | 値 |
-| --- | --- |
-| 保存先 | `~/.local/state/zsh/history` |
-| メモリ上 (`HISTSIZE`) | 100000 |
-| ファイル (`SAVEHIST`) | 100000 |
-
-設定してある挙動のうち、知っておくと役に立つものを挙げる。
-
-| 挙動 | 意味 |
-| --- | --- |
-| `share_history` | 複数のターミナル間で履歴が即座に共有される |
-| `hist_ignore_space` | 行頭にスペースを入れて実行すると履歴に残らない |
-| `hist_ignore_all_dups` | 同じコマンドは最新の 1 件だけ残る |
-| `hist_verify` | `!!` などの履歴展開は、実行前に一度編集できる |
-| `hist_reduce_blanks` | 余分な空白を詰めて記録する |
-
-秘密を含むコマンドを打つときは、行頭にスペースを入れる。
-
-```sh
- export API_KEY=xxxxx      # 行頭のスペースにより履歴に残らない
-```
-
-`HISTSIZE` と `SAVEHIST` を同じ値にしてあるのには理由がある ([design.md](design.md#履歴と-setopt-を-zshrc-に書く))。
-
-## 設定ファイルの構成
-
-設定は `~/.config/zsh` にまとめてある。ホーム直下の `~/.zshenv` は `ZDOTDIR` を指すだけの入口で、中身はほとんどない。
-
-```
-~/.zshenv           ZDOTDIR を ~/.config/zsh に設定し、その .zshenv を読む
-  └ $ZDOTDIR/.zshenv    環境変数だけ (XDG, PATH, LANG, EDITOR, FNM_DIR, RUSTUP_HOME, CARGO_HOME)
-     ↓
-  (ログインシェルのみ) /etc/zprofile → $ZDOTDIR/.zprofile
-                          macOS ではここで PATH が組み直されるので並べ直す
-     ↓
-  (macOS のみ) /etc/zshrc が割り込む
-     ↓
-  $ZDOTDIR/.zshrc       履歴設定・補完・プラグイン・各種初期化
-     └ $ZDOTDIR/functions/   自作の関数。1 ファイル 1 関数で autoload する
-```
-
-ホーム直下の `~/.zshrc` は読まれない。それでも `~/.config/zsh/.zshrc` へのシンボリックリンクを置いてあるのは、インストーラが書き込んだ内容を実体のファイルに届かせるためである ([design.md](design.md#zshrc-をシンボリックリンクにしている))。
-
-`.zshrc` を書き換えるときは、次の 3 つに気をつける。理由はいずれも `.zshrc` のコメントと [design.md](design.md) に書いてある。
-
-- 節の並び順を変えない。`fpath` への追加は `compinit` より前に、zsh-abbr は `compinit` より後に置く。zsh-syntax-highlighting は必ず最後に読む。
-- 履歴と `setopt` は `.zshenv` ではなく `.zshrc` に書く。macOS では `/etc/zshrc` が上書きしてくるからである。
-- 外部コマンドを呼ぶ行は `command -v` で包む。この設定は 3 つの OS で共有しているので、ツールが入っていないマシンで裸の `eval` を実行すると、シェルの起動そのものが壊れる。
-
-`PATH` は `.zshenv` で層に分けて組んである。この順序にも意味があるので、[design.md](design.md#ファイルの置き場と-path-の順序) を参照してほしい。
+履歴は `~/.local/state/zsh/history` に最大 10 万件を保存し、端末間で共有する。重複は最新の 1 件にまとめ、行頭にスペースを付けたコマンドは履歴から除外する。`!!` などで展開した行は実行前に編集できる。
 
 ## 自作の関数
 
-自分で書いた zsh 関数は `~/.config/zsh/functions/` に置く。1 ファイルにつき 1 関数で、ファイル名がそのまま関数名になる。`.zshrc` が起動時に読むのはファイル名の一覧だけで、中身は実際に呼ばれたときに読まれる。
+`zshFunctions` が有効なら、`y` で Yazi を開き、`q` で終了するとシェルも最後のディレクトリへ移る。元の場所に残るには `Q` で終了する。
 
-いま入っているのは yazi 用の `y` だけである。
-
-関数を足すときは、ファイル名を関数名にして置く。
-
-```sh
-chezmoi cd
-$EDITOR dot_config/zsh/functions/mkcd
-chezmoi apply && exec zsh
-```
-
-中身は関数の「本体」だけを書く。`mkcd() { ... }` のようには包まない。`autoload -Uz` はファイルの内容をそのまま本体として扱うので、包むと「関数を定義するだけの関数」になり、1 回目の呼び出しで何も起きなくなる。
+関数を追加するには、管理元の [functions](../dot_config/zsh/functions) に関数名と同じ名前のファイルを作る。例えば `mkcd` には本体だけを書く。
 
 ```zsh
-# mkcd - ディレクトリを作ってそこへ移動する
-mkdir -p -- "$1" && builtin cd -- "$1"
+emulate -L zsh
+mkdir -p -- "$1" && cd -- "$1"
 ```
 
-`.zshrc` に直接書くのと比べて、次の 3 点が違う。
+`chezmoi apply ~/.config/zsh/functions` の後、新しいシェルで `mkcd sample` を試す。先頭が `_` のファイルは補完用として自動登録の対象から外れる。
 
-- 起動が速い。呼ばれるまで中身を読まないので、関数が増えても起動時間は変わらない。
-- 書き間違えてもシェルの起動は止まらない。`.zshrc` の構文エラーは起動そのものを壊すが、autoload した関数の誤りは、その関数を呼んだときにしか出ない。
-- `.zshrc` の節の順序を気にしなくてよい。読み込み順序に意味があるのは `.zshrc` の中だけである。
+## 起動時の切り分け
 
-`chezmoi init` で「自作の zsh 関数を入れますか」に no と答えている場合、このディレクトリは配置されず、`y` も使えない。`chezmoi edit-config` で `zshFunctions` を `true` にすれば入る。
-
-逆に `true` から `false` へ戻したときは、`.zshrc` の autoload だけが消えて `~/.config/zsh/functions/` のファイルは残る。chezmoi は管理から外れたものを消さないためである。気になるならディレクトリごと手で消す。
+- **補完が古い**ときは `~/.cache/zsh/zcompdump` を退避し、新しい端末を開く。
+- **Node.js の版が切り替わらない**ときは `fnm list` と `print -r -- "$FNM_MULTISHELL_PATH"` を確認する。実行時ディレクトリが読み取り専用なら既定版を使う。
+- **プロンプトが出ない**ときは `echo "$TERM"` と `[[ -t 2 ]]` を確認する。標準エラーが端末につながり、TERM が空でも `dumb` でもない場合に Starship を初期化する。

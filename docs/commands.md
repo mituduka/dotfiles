@@ -1,476 +1,142 @@
-# コマンドの使い方
+# コマンド早見表
 
-入る CLI ツールについて、これだけ覚えれば従来のコマンドから乗り換えられる、という最小限をまとめる。細かいオプションは各ツールの `--help` で確認してほしい。fzf のキーバインドは [shell.md](shell.md)、tmux の操作は [tmux.md](tmux.md) に分けて書いた。
+[ファイル操作](#ファイル操作) · [Git](#git-と-github) · [direnv](#direnv) · [開発環境](#開発環境) · [AI エージェント](#ai-コーディングエージェント)
 
-- [従来コマンドの置き換え](#従来コマンドの置き換え)
-- [単体で使うもの](#単体で使うもの)
-- [git 関連](#git-関連)
-- [Python (uv)](#python-uv)
-- [Node.js (fnm)](#nodejs-fnm)
-- [Rust (rustup)](#rust-rustup)
-- [AI コーディングエージェント](#ai-コーディングエージェント)
+どの実行ファイルを使っているかは `type -a コマンド名` で調べる。複数の候補が出たら [PATH の順序](design.md#ファイルの置き場と-path-の順序) を確認する。
 
-## 従来コマンドの置き換え
+## ファイル操作
 
-| 入るもの | 置き換え対象 | 変わる点 |
-| --- | --- | --- |
-| `eza` | `ls` | git 状態とアイコンが出る |
-| `bat` | `cat` | 構文強調と行番号が付く |
-| `fd` | `find` | 書き方が短く、既定で `.gitignore` を尊重する |
-| `rg` | `grep` | 再帰検索が既定。圧倒的に速い |
-| `dust` | `du` | 容量を棒グラフで表示する |
-| `btm` | `top` | グラフ付きのリソースモニタ |
-| `sd` | `sed -i` | 置換だけに特化。正規表現が直感的 |
-| `procs` | `ps` | 検索とツリー表示ができる |
+| 目的 | 例 |
+| --- | --- |
+| 隠しファイルも含めて一覧表示 | `eza -la` |
+| 2 階層までツリー表示 | `eza --tree --level=2` |
+| 行番号を付けて一部を読む | `bat -n -r 20:40 file.py` |
+| ファイル名で探す | `fd -H config` |
+| 拡張子で絞り、行数を集計する | `fd -e py -X wc -l` |
+| Python コードから前後 3 行付きで検索 | `rg -n -C 3 TODO -t py` |
+| 隠しファイルも含めて固定文字列を探す | `rg --hidden -F '.zshrc' -g '!.git'` |
+| 置換結果をプレビュー | `sd -p 'before' 'after' file.txt`。確認後に `-p` を外すと上書き |
+| ディレクトリ別の容量を調べる | `dust -d 2` |
+| 言語別の行数を調べる | `tokei src/` |
+| JSON の配列から ID を取り出す | `jq -r '.items[].id' file.json` |
+| 圧縮する | `ouch compress src/ src.tar.gz` |
+| 中身を確認してから展開する | `ouch list archive.zip`、`ouch decompress archive.zip -d out/` |
 
-元のコマンドも消えないので、これまで書いたスクリプトはそのまま動く。
+`fd` と `rg` は通常、隠しファイルや Git の除外対象を省く。除外ルールも無視して探す場合は `fd -HI` または `rg --hidden --no-ignore` を使う。
 
-### eza (`ls`)
+### Yazi
 
-`ls` は `eza -F --icons --git --group-directories-first` の alias にしてある。ディレクトリが先に並び、git の変更状態が右端に出る。この alias は eza が入っている環境でだけ張られるので、入っていなければ本物の `ls` がそのまま使える。ただし略語の `lt` だけは eza 専用の `--tree` を使っているので動かない。
-
-```sh
-ls              # 一覧
-ll              # ls -l    (略語)
-la              # ls -l -A (略語。隠しファイルも)
-lt              # ls --tree (略語。ツリー表示)
-l               # clear && ls (略語)
-
-ls --tree --level=2      # 深さを制限したツリー
-ls -l --sort=modified    # 更新順
-ls -l --total-size       # ディレクトリの合計サイズも計算する
-```
-
-### bat (`cat`)
-
-```sh
-bat file.py              # 構文強調 + 行番号 + ページャ
-bat -p file.py           # 装飾なし (cat と同じ見た目)
-bat -n file.py           # 行番号だけ
-bat -r 20:40 file.py     # 20〜40 行目だけ
-bat -A file.txt          # 不可視文字を可視化する (タブ・改行コードの確認に)
-```
-
-git 管理下のファイルでは、変更行に印が付く。
-
-### fd (`find`)
-
-`find` と違って、探すパターンを第 1 引数に書く。既定では `.gitignore` に書かれたものと隠しファイルを除外する。
-
-```sh
-fd config                # 名前に config を含むものを再帰的に探す
-fd '\.py$'               # 正規表現
-fd -e py                 # 拡張子で絞る (推奨)
-fd -H                    # 隠しファイルも含める
-fd -I                    # .gitignore を無視して全部見る
-fd -t d src              # ディレクトリだけ (-t f ならファイルだけ)
-fd -e log -x rm          # 見つかったものに対してコマンドを実行する
-fd -e py -X wc -l        # まとめて 1 回のコマンドに渡す
-```
-
-`-x` は 1 件ずつ、`-X` は全件まとめて渡す。
-
-### ripgrep (`grep`)
-
-```sh
-rg TODO                  # カレント以下を再帰検索
-rg -i todo               # 大文字小文字を無視
-rg -w error              # 単語単位で一致
-rg -F 'a.b.c'            # 正規表現ではなくリテラルとして扱う
-rg TODO -g '*.py'        # ファイル名で絞る
-rg TODO -t py            # 言語で絞る (rg --type-list で一覧)
-rg -l TODO               # 一致したファイル名だけ
-rg -C 3 TODO             # 前後 3 行も表示
-rg --hidden --no-ignore  # 隠しファイルと .gitignore 対象も含める
-```
-
-置換のプレビューもできる。
-
-```sh
-rg 'foo(\d+)' -r 'bar$1'
-```
-
-### dust (`du`)
-
-```sh
-dust                     # カレント以下を容量順に
-dust -d 2                # 深さ 2 まで
-dust -r                  # 大きいものを下に (逆順)
-dust -n 40               # 表示件数
-dust -X node_modules     # 特定のディレクトリを除外
-dust -e '\.log$'         # 正規表現で絞る
-dust -t                  # ファイル種別ごとに集計
-```
-
-### bottom (`top`)
-
-```sh
-btm                      # 起動
-btm -b                   # グラフなし (basic モード)
-```
-
-起動したあとのキー操作は次のとおり。
+`yazi` で起動する。終了時にシェルの作業ディレクトリも移したい場合は [関数 `y`](shell.md#自作の関数) を使う。
 
 | キー | 動作 |
 | --- | --- |
-| `?` | ヘルプ |
-| `dd` | プロセスを kill |
-| `/` | プロセス検索 |
-| `Tab` | 同名プロセスをまとめる |
-| `t` | ツリー表示 |
-| `q` | 終了 |
+| h / l | 親へ戻る / 開く |
+| j / k | 下 / 上へ移動 |
+| Space | 選択を切り替える |
+| y / x / p | コピー / 切り取り / 貼り付け |
+| a / r | 新規作成 / 名前を変更 |
+| . | 隠しファイルの表示を切り替える。初期状態は表示 |
+| / | 現在の一覧を検索 |
+| s / S | ファイル名 / 内容で検索 |
+| q / Q | 終了 / 作業ディレクトリを移さず終了 |
+| F1 | ヘルプ |
 
-### sd (`sed -i`)
-
-既定でファイルを直接書き換えるので、まず `-p` で確認する癖をつけるとよい。
-
-```sh
-sd -p 'before' 'after' file.txt      # 変更内容をプレビュー
-sd 'before' 'after' file.txt         # 実際に置換 (in-place)
-sd -F 'a.b' 'c' file.txt             # リテラル文字列として扱う
-sd '(\w+)@(\w+)' '$2@$1' file.txt    # キャプチャは $1 $2
-cat file.txt | sd 'a' 'b'            # 標準入力からも読める
-fd -e py -X sd 'old_name' 'new_name' # 複数ファイルを一括置換
-```
-
-`sed` と違って `s///` も区切り文字のエスケープも要らない。
-
-### procs (`ps`)
+### プロセスと性能
 
 ```sh
-procs                    # 全プロセス
-procs zsh                # 名前・コマンドラインで検索
-procs --tree             # 親子関係をツリーで
-procs --sortd cpu        # CPU 使用率の降順 (--sorta なら昇順)
-procs -W 2               # 2 秒ごとに更新し続ける
+btm                          # CPU、メモリ、ディスクの使用状況
+procs zsh                    # 名前でプロセスを検索
+procs --tree                 # 親子関係を表示
+hyperfine -w 3 'zsh -ic exit' # 3 回の予備実行後に起動時間を測定
 ```
 
-## 単体で使うもの
+## Git と GitHub
 
-### hyperfine (ベンチマーク)
+`ghq get github.com/mituduka/dotfiles` で取得すると、`~/src/github.com/mituduka/dotfiles` に配置される。`ghq list -p` で一覧を表示し、対話シェルでは `gcd` と Space で移動先を選べる。chezmoi が使う作業ツリーは [別の場所にある場合がある](chezmoi.md#他のマシンへ配る)。
 
-コマンドの実行時間を統計的に測る。ウォームアップと複数回試行を自動で行う。
-
-```sh
-hyperfine 'zsh -i -c exit'                  # 単体を測る
-hyperfine -w 3 'cmd'                        # ウォームアップ 3 回
-hyperfine -r 20 'cmd'                       # 試行 20 回
-hyperfine 'grep -r foo .' 'rg foo'          # 2 つを比較する
-hyperfine -p 'make clean' 'make'            # 各試行の前に準備コマンドを実行
-hyperfine -L n 1,2,4,8 'cmd -j {n}'         # パラメータを振って比較
-hyperfine --export-markdown out.md 'cmd'    # 結果を書き出す
-```
-
-### ouch (圧縮・展開)
-
-形式を意識せずに扱える。`tar` のオプションを覚える必要がない。
-
-```sh
-ouch compress dir/ out.tar.gz     # 圧縮 (拡張子から形式を判断)
-ouch c file.txt out.zst           # alias は c
-ouch decompress archive.zip       # 展開
-ouch d archive.tar.gz -d out/     # 展開先を指定
-ouch list archive.zip             # 中身を見る
-```
-
-対応形式は tar, zip, gz, 7z, xz, lzma, bz2, bz3, lz4, sz, zst, rar, br。
-
-### tokei (コード行数)
-
-```sh
-tokei                    # カレント以下を言語別に集計
-tokei src/               # パスを指定
-tokei -s lines           # 行数順に並べる
-tokei -f                 # ファイル単位の内訳も出す
-tokei -e '*.min.js'      # 除外パターン
-tokei -o json            # JSON で出力
-```
-
-### yazi (ファイラ)
-
-シェルから `y` で起動する。yazi を抜けると、シェルがそのときのディレクトリへ `cd` する。`~/.config/zsh/functions/y` というラッパがそうしているので、`yazi` と直接打った場合は cd しない (このラッパは任意のセットアップに含まれる。[shell.md](shell.md#自作の関数) を参照)。
-
-| キー | 動作 |
+| コマンド | 用途 |
 | --- | --- |
-| `h` `j` `k` `l` | 移動 (左が親、右が開く) |
-| `Space` | 選択をトグル |
-| `y` / `x` / `p` | コピー / 切り取り / 貼り付け |
-| `d` / `D` | 削除 (ゴミ箱へ) / 完全に削除 |
-| `a` | 新規作成 (末尾が `/` ならディレクトリ) |
-| `r` | リネーム (拡張子の手前にカーソルが入る) |
-| `.` | 隠しファイルの表示切り替え (既定で表示にしてある) |
-| `/` | 表示中の一覧をインクリメンタル検索 |
-| `s` / `S` | `fd` でファイル名検索 / `rg` で内容検索 |
-| `Tab` | 選択中のファイルの詳細をポップアップ表示 |
-| `q` | 終了 (このパスへ cd する) |
-| `Q` | cd せずに終了 |
-| `~` または `F1` | ヘルプ (全キーバインドの一覧) |
+| `git st` / `git br` | 短い状態表示 / ブランチ一覧 |
+| `git sw main` / `git co main` | ブランチを切り替える |
+| `git lg` / `git last` | 履歴をグラフで表示 / 直近のコミットと変更量を確認 |
+| `git unstage README.md` | 編集内容を残してステージから外す |
+| `git diff` / `git diff --cached` | 未ステージ / ステージ済みの差分を表示 |
+| `gh auth login` | GitHub にログイン |
+| `gh pr list` / `gh issue list` | プルリクエスト / Issue を一覧表示 |
+| `gh run watch` | GitHub Actions の実行を追う |
 
-隠しファイルは `~/.config/yazi/yazi.toml` で最初から表示するようにしてある。`.` で切り替えたぶんはその場限りで、次に起動すると表示に戻る。
+[Git 設定](../dot_config/git/config.tmpl) は `pull.ff=only`。履歴が分岐すると pull は止まる。`git status -sb` と `git lg --all` で分岐を確認する。delta を検出した環境では差分に行番号が付く。
 
-### jq (JSON)
+## direnv
 
-JSON を整形して表示したり、必要な値だけを取り出したりする。
+プロジェクトに入ったときだけ必要な変数は、ルートの `.envrc` に書く。例えば、個別の値を `.env` から読み、既存の仮想環境を有効にする場合は次のようにする。
 
 ```sh
-jq . file.json                   # 整形して色付け
-jq -r '.name' file.json          # 文字列を裸で取り出す (-r)
-jq '.items[] | .id' file.json    # 配列を展開して取り出す
-jq '.[] | select(.age > 30)'     # 絞り込み
-jq -s '.' a.json b.json          # 複数の入力を配列にまとめる
-jq 'keys' file.json              # キーの一覧
-gh pr list --json number,title | jq -r '.[] | "\(.number) \(.title)"'
-```
-
-### direnv (ディレクトリごとの環境変数)
-
-`.envrc` を置いたディレクトリに入ると、そこに書いた環境変数が読み込まれ、出ると元に戻る。プロジェクトごとに接続先や `PATH` を分けられる。
-
-```sh
-cd ~/src/github.com/me/proj
-echo 'export DATABASE_URL=postgres://localhost/dev' > .envrc
-direnv allow
-```
-
-`.envrc` は任意のシェルコードとして実行されるので、許可するまでは読まれない。中身を書き換えると許可が外れ、`direnv allow` を打ち直すまで無効のままになる。他人のリポジトリを clone したときは、中を読んでから許可する。
-
-| コマンド | 動作 |
-| --- | --- |
-| `direnv allow` | このディレクトリの `.envrc` を許可する |
-| `direnv deny` | 許可を取り消す |
-| `direnv reload` | 読み込み直す |
-| `direnv status` | いま何を読み込んでいるかを見る |
-
-`.envrc` の中では補助関数が使える。
-
-```sh
-PATH_add bin          # ./bin を PATH の先頭に足す
-dotenv                # .env を読み込む
-```
-
-秘密の値を `.envrc` に直接書くと git に入ってしまう。`dotenv` を呼んでおいて、値そのものは git 管理外の `.env` に置くとよい。
-
-uv で作った仮想環境に入るときは、次の 2 行がよい。
-
-```sh
+dotenv
 export VIRTUAL_ENV="$PWD/.venv"
-PATH_add .venv/bin
+PATH_add "$VIRTUAL_ENV/bin"
 ```
 
-`source .venv/bin/activate` でも `python` は切り替わるが、`activate` が `PS1` を書き換えるため、ディレクトリに入るたびに `direnv: PS1 cannot be exported` という警告が出る。仮想環境に入っていることは starship が表示するので、`activate` を読む必要はない。
+`.envrc` はシェルコードとして実行される。内容を確認して `direnv allow` で許可する。編集後は再度許可が必要。ディレクトリから出ると変数は元に戻る。
 
-## git 関連
+[共通の Git 除外設定](../dot_config/git/ignore) は `.env`、`.env.*`、`.venv/` を除外する。`.env.example` と `.envrc` は共有できるため、実際の秘密情報は書かない。
 
-### delta (差分表示)
+## 開発環境
 
-`core.pager` と `interactive.diffFilter` に設定してあるので、とくに何もしなくても使われる。ただしこの設定は delta が実際に見つかるときだけ書かれるので、apt に `git-delta` が無い Ubuntu 22.04 では 2 回目の `chezmoi apply` から効く ([理由](design.md#古いディストリでも動く形で配る))。`git diff` `git show` `git log -p` `git add -p` の表示が、そのまま delta のものになる。
+### Python と uv
+
+既存プロジェクトでは `uv sync` で依存をそろえ、`uv run pytest` などを実行する。新しく始める場合の例を示す。
 
 ```sh
-git diff                 # delta で表示される
-git diff | delta         # 明示的に通すこともできる
+uv init myproject
+cd myproject
+uv python pin 3.13
+uv add requests
+uv add --dev pytest
+uv run python -c 'import requests'
 ```
 
-`navigate = true` を設定してあるので、ページャの中で `n` / `N` によるファイル単位の移動ができる。行番号は常に表示する設定にしてある。
+`uv tree` で依存関係を表示し、`uv remove requests` で依存を外す。CLI を一度だけ使うなら `uvx ruff check .`、継続して使うなら `uv tool install ruff` を使う。
 
-### git の alias
+### Node.js と fnm
+
+有効にすると、全体の `chezmoi apply` で既定版を 24 系にそろえる。プロジェクトごとに版を変える場合は、そのディレクトリで次のように指定する。
 
 ```sh
-git st          # status --short --branch
-git sw <branch> # switch
-git co <ref>    # checkout
-git br          # branch
-git lg          # グラフ付きのログ (1 行表示)
-git last        # 直前のコミットを差分付きで
-git unstage <f> # ステージから戻す
+fnm list
+fnm install 22
+fnm use 22
+node -v
 ```
 
-ほかにも設定してある挙動がいくつかある。
+この版を固定する場合は `.node-version` に版番号を書く。対話シェルではディレクトリ移動時に fnm が版を切り替える。非対話シェルでは `$FNM_DIR/aliases/default/bin` の既定版を使う。
 
-| 設定 | 効果 |
-| --- | --- |
-| `push.autoSetupRemote` | 新しいブランチで `git push` だけで upstream が張られる (git 2.37 以降。それ以前は最初だけ `git push -u origin HEAD`) |
-| `pull.ff = only` | `git pull` が勝手にマージコミットを作らない |
-| `fetch.prune` | 消えたリモートブランチの参照を自動で掃除する |
-| `rerere.enabled` | 同じコンフリクトの解決を記憶し、次回自動で再適用する |
-| `merge.conflictstyle = zdiff3` | コンフリクト表示に共通の祖先も出る (git 2.35 以降。それ以前は `diff3` に落ちる。[理由](design.md#既知の注意点)) |
-| `diff.algorithm = histogram` | 差分がより読みやすい単位で出る |
-
-### gh (GitHub CLI)
+### Rust と rustup
 
 ```sh
-gh auth login                    # 初回の認証
-gh repo create <name> --private  # リポジトリ作成
-gh repo clone <owner>/<repo>
-gh pr create                     # PR を作る
-gh pr list / gh pr view / gh pr checkout <番号>
-gh pr checks                     # CI の状態
-gh issue list
-gh run watch                     # Actions の実行を追う
-```
-
-### ghq (リポジトリ管理)
-
-clone 先を `<root>/<ホスト>/<owner>/<repo>` に統一する。このリポジトリでは `ghq.root = ~/src` に設定してある。
-
-```sh
-ghq get github.com/owner/repo    # ~/src/github.com/owner/repo へ clone
-ghq get -u <repo>                # 既に有ればそこで pull
-ghq get -l <repo>                # clone 後にそのディレクトリへ移動
-ghq list                         # 管理下のリポジトリ一覧
-ghq list -p                      # 絶対パスで出す
-ghq root                         # root を表示
-```
-
-fzf と組み合わせると移動が速い。略語 `gcd` に登録してあるので、`gcd` と打って Space を押せば展開される。fzf を `Esc` でキャンセルすると `cd ""` になるが、zsh では何も起きない。
-
-```sh
-cd "$(ghq list -p | fzf)"
-```
-
-## Python (uv)
-
-pyenv / venv / pip / pipx の役割を uv 1 つで担う。このリポジトリでは Python の環境を uv に一本化している。
-
-プロジェクトを作って進めるときの流れは次のようになる。
-
-```sh
-uv init myproject && cd myproject   # pyproject.toml を作る
-uv add requests                     # 依存を追加 (仮想環境は自動で作られる)
-uv add --dev pytest                 # 開発用の依存
-uv remove requests
-uv run python main.py               # プロジェクトの環境で実行する
-uv run pytest
-uv sync                             # ロックファイルどおりに環境を揃える
-uv tree                             # 依存関係をツリーで見る
-```
-
-Python 本体のバージョン管理も uv が引き受けるので、pyenv は要らない。
-
-```sh
-uv python install 3.13       # 処理系を入れる
-uv python list               # 入っているものと入手可能なものを見る
-uv python pin 3.13           # プロジェクトで使う版を固定する
-```
-
-コマンドとして使うツールは `tool` の配下に入れる。pipx にあたる機能である。
-
-```sh
-uv tool install ruff         # PATH に ruff が入る
-uv tool list
-uv tool upgrade --all
-uvx ruff check .             # 入れずに 1 回だけ実行する
-```
-
-すでにある `requirements.txt` を使いたいときのために、pip 互換のインターフェースもある。
-
-```sh
-uv venv                          # .venv を作る
-uv pip install -r requirements.txt
-```
-
-## Node.js (fnm)
-
-任意のセットアップなので、`chezmoi init` で「Node.js を入れますか」に yes と答えたときだけ入る。バージョンの管理には fnm を使う。既定は LTS の v24 系である。
-
-```sh
-node -v                      # 使っている版
-npm -v
-fnm list                     # 入っている版の一覧
-fnm default                  # 既定の版
-```
-
-版を足したり切り替えたりする。
-
-```sh
-fnm install 22               # 22 系の最新を入れる
-fnm install --lts            # LTS の最新を入れる
-fnm use 22                   # このシェルだけ切り替える
-fnm default 22               # 既定を変える (新しいシェルから効く)
-fnm uninstall v22.22.0
-```
-
-`fnm use` が効くのはそのシェルの中だけで、別のタブには影響しない。既定そのものを変えるのは `fnm default` のほうである。
-
-プロジェクトごとに版を決めたいときは `.node-version` か `.nvmrc` を置く。そのディレクトリに `cd` すると自動で切り替わる。どちらも無ければ `package.json` の `engines.node` も見る (fnm の `--resolve-engines` が既定で有効なため)。
-
-```sh
-node -v > .node-version
-```
-
-入っていない版が指定されていると、移動のたびにその旨が出る。指示どおり `fnm install` すれば止まる。
-
-`chezmoi edit-config` で `nodejs` を `false` に戻しても、入れたものは消えない。chezmoi は管理から外れたものを消さないためである。Node の実体は数百 MB あるので、要らなくなったら手で片付ける。
-
-```sh
-rm -rf ~/.local/share/fnm                 # fnm が入れた Node 一式
-rm -f ~/.local/share/dotfiles/bin/fnm     # fnm 本体 (Linux で externals から来た場合)
-```
-
-`npm -g` で入れたものは、版ごとに分かれた場所に入る。`fnm default` で既定の版を変えると付いてこないので、入れ直しが要る。何が入っているかは切り替える前に控えておく。
-
-```sh
-npm ls -g --depth=0
-```
-
-## Rust (rustup)
-
-任意のセットアップなので、`chezmoi init` で「Rust を入れますか」に yes と答えたときだけ入る。ツールチェインの管理には rustup を使う。既定は stable である。
-
-```sh
-cargo --version
-rustc --version
-rustup show                  # 入っているツールチェインと既定
-rustup update                # rustup 自身とツールチェインを更新する
-```
-
-ツールチェインやコンポーネントを足す。
-
-```sh
-rustup toolchain install nightly
-rustup default nightly       # 既定を変える
+rustup show
+rustup update
 rustup component add rust-analyzer
-rustup target add wasm32-unknown-unknown
+cargo check
+cargo test
+cargo install --list
 ```
 
-プロジェクトごとに版を決めたいときは `rust-toolchain.toml` を置く。そのディレクトリの中では `cargo` がそこに書いた版で動く。
+プロジェクトで使う版は `rust-toolchain.toml` の `[toolchain]` に `channel = "stable"` などと書く。リンクエラーが出たら `command -v cc` でコンパイラを確認する。
 
-```toml
-[toolchain]
-channel = "1.90"
-```
+### Go
 
-`cargo install` で入れたコマンドは `~/.local/share/cargo/bin` に入り、そのまま PATH が通っている。
-
-```sh
-cargo install cargo-edit
-cargo install --list         # 入れたものの一覧
-```
-
-`chezmoi edit-config` で `rust` を `false` に戻しても、入れたものは消えない。chezmoi は管理から外れたものを消さないためである。ツールチェインは 1 GB 前後あるので、要らなくなったら手で片付ける。
-
-```sh
-rm -rf ~/.local/share/rustup ~/.local/share/cargo   # rustup とツールチェイン、cargo install したもの一式
-```
-
-`rustup self uninstall` は使わない。`false` で apply したあとのシェルには `RUSTUP_HOME` と `CARGO_HOME` が無いので、rustup は既定の `~/.rustup` と `~/.cargo` を探しにいき、「入っていない」と言って何も消さない。
-
-以前から `~/.rustup` と `~/.cargo` で rustup を使っていたマシンでは、このセットアップが新しい置き場にツールチェインを入れ直す。古いほうはそのまま残るので、`cargo install` で入れていたものを控えてから片付ける。`~/.profile` や `~/.bashrc` に rustup が書き足した `. "$HOME/.cargo/env"` の行も消しておく。
-
-```sh
-CARGO_HOME=~/.cargo cargo install --list    # 古い置き場で入れていたもの
-rm -rf ~/.rustup ~/.cargo
-```
+`go version` と `go env GOROOT GOPATH` で実際の版と配置先を確認する。モジュールのルートで `go test ./...` を実行すると配下のパッケージをテストできる。更新は [Go の導入スクリプト](../.chezmoiscripts/run_after_57-install-go.sh.tmpl) が担当する。
 
 ## AI コーディングエージェント
 
-いずれも任意のセットアップで、`chezmoi init` で yes と答えたものだけが入る。認証は入れただけでは済んでいないので、初回に自分で通す。
+各ツールの導入は [初回設定](../README.md#取得と確認) で選ぶ。認証は新しい端末で行う。
 
-| コマンド | 認証 | 更新 |
+| ツール | 動作確認 | 初回の操作 |
 | --- | --- | --- |
-| `claude` | 起動するとブラウザが開く | 本体がバックグラウンドで自動更新する |
-| `codex` | `codex login` | 本体が自動更新する |
-| `copilot` | 起動して `/login` | 自動ではない。`copilot update` を自分で打つ |
+| Claude Code | `claude --version` | `claude` を起動して認証 |
+| Codex CLI | `codex --version` | `codex login` |
+| GitHub Copilot CLI | `copilot --version` | `copilot` を起動し `/login` |
+| OpenCode | `opencode --version` | `opencode` を起動してプロバイダーを設定 |
 
-3 つとも `~/.local/bin` に入る。`chezmoi apply` が再び入れ直すことはなく、入っていないときだけ導入する。消したいときは各ツールの手順に従う (Claude Code なら `rm -f ~/.local/bin/claude && rm -rf ~/.local/share/claude`)。消したうえで入れ直されたくなければ、`chezmoi edit-config` で該当のキーを `false` にしておく。
-
-なぜパッケージマネージャではなく公式スクリプトで入れているのかは [design.md](design.md#ai-エージェントの入れ方) に書いた。
+Linux で Codex が起動してもコマンドを実行できない場合は、通常の端末で `command -v bwrap` を確認する。[サンドボックスの確認手順](design.md#ai-エージェントの入れ方)
